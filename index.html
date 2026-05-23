@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>間隔計時鬧鐘</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f5f5f0;
+      color: #1a1a1a;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      border: 1px solid #e0e0d8;
+      padding: 2.5rem 2rem;
+      width: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.5rem;
+    }
+
+    .card-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    h1 {
+      font-size: 15px;
+      font-weight: 500;
+      color: #666;
+      letter-spacing: 0.5px;
+    }
+
+    /* ── PiP button ── */
+    #btnPip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 20px;
+      cursor: pointer;
+      border: 1px solid #d0d0cc;
+      background: #fff;
+      color: #555;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      white-space: nowrap;
+    }
+    #btnPip:hover { background: #f0f0ec; }
+    #btnPip.pip-active {
+      background: #EAF3DE;
+      border-color: #639922;
+      color: #3B6D11;
+    }
+    #btnPip svg { flex-shrink: 0; }
+
+    /* ── pip-not-supported notice ── */
+    #pipNotice {
+      display: none;
+      font-size: 12px;
+      color: #c0392b;
+      text-align: center;
+      padding: 6px 10px;
+      background: #fdf0ee;
+      border-radius: 8px;
+      border: 1px solid #f5c6c0;
+      width: 100%;
+    }
+
+    /* ── interval setting ── */
+    .setting-box {
+      width: 100%;
+      background: #f8f8f4;
+      border: 1px solid #e8e8e0;
+      border-radius: 14px;
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .setting-title {
+      font-size: 12px;
+      color: #999;
+      font-weight: 500;
+      letter-spacing: 0.4px;
+    }
+
+    .time-inputs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .time-field {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1;
+    }
+
+    .time-field label { font-size: 12px; color: #888; white-space: nowrap; }
+
+    .time-field input[type="number"] {
+      width: 60px;
+      font-size: 20px;
+      font-weight: 500;
+      font-family: ui-monospace, monospace;
+      text-align: center;
+      border: 1px solid #d8d8d0;
+      border-radius: 8px;
+      padding: 6px 4px;
+      background: #fff;
+      color: #1a1a1a;
+      outline: none;
+      -moz-appearance: textfield;
+    }
+    .time-field input[type="number"]::-webkit-inner-spin-button,
+    .time-field input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .time-field input[type="number"]:focus {
+      border-color: #1D9E75;
+      box-shadow: 0 0 0 2px rgba(29,158,117,0.15);
+    }
+
+    .time-sep { font-size: 22px; font-weight: 500; color: #ccc; margin-bottom: 2px; }
+
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .preset-btn {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      cursor: pointer;
+      border: 1px solid #d8d8d0;
+      background: #fff;
+      color: #555;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .preset-btn:hover { background: #f0f0ec; }
+    .preset-btn.selected { background: #E1F5EE; border-color: #1D9E75; color: #0F6E56; }
+
+    .apply-btn {
+      align-self: flex-end;
+      font-size: 12px;
+      padding: 5px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1px solid #1D9E75;
+      background: #1D9E75;
+      color: #fff;
+      transition: background 0.12s;
+    }
+    .apply-btn:hover { background: #0F6E56; }
+    .apply-btn:disabled { background: #ccc; border-color: #ccc; cursor: default; }
+
+    /* ── countdown ── */
+    .countdown {
+      font-size: 64px;
+      font-weight: 500;
+      letter-spacing: 3px;
+      font-family: ui-monospace, 'Cascadia Code', monospace;
+      color: #1a1a1a;
+      line-height: 1;
+    }
+    .countdown.flash { animation: flashAnim 0.4s ease; }
+    @keyframes flashAnim { 0%,100%{opacity:1} 50%{opacity:0.15} }
+
+    .progress-wrap { width: 100%; height: 5px; background: #ececec; border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: #1D9E75; border-radius: 3px; transition: width 0.5s linear; width: 100%; }
+    .sub-label { font-size: 12px; color: #999; text-align: center; margin-top: 6px; }
+
+    /* ── controls ── */
+    .controls { display: flex; gap: 10px; }
+
+    button.ctrl {
+      font-size: 14px;
+      padding: 10px 22px;
+      border-radius: 12px;
+      cursor: pointer;
+      border: 1px solid #d0d0cc;
+      background: #fff;
+      color: #1a1a1a;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    button.ctrl:hover { background: #f0f0ec; }
+    #btnStart.active { background: #1D9E75; color: #E1F5EE; border-color: #0F6E56; }
+    #btnReset { color: #888; }
+
+    /* ── stats ── */
+    .stats { display: flex; gap: 2rem; text-align: center; }
+    .stat-num { font-size: 24px; font-weight: 500; color: #1a1a1a; }
+    .stat-label { font-size: 12px; color: #999; margin-top: 2px; }
+
+    /* ── status ── */
+    .status-row { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #999; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #d0d0cc; transition: background 0.2s; }
+    .dot.on { background: #1D9E75; }
+
+    /* ── hidden canvas for PiP rendering ── */
+    #pipCanvas { display: none; }
+  </style>
+</head>
+<body>
+
+<canvas id="pipCanvas" width="400" height="240"></canvas>
+
+<div class="card">
+  <div class="card-header">
+    <h1>⏰ 間隔鬧鐘</h1>
+    <button id="btnPip" onclick="togglePip()" title="置頂浮窗（需 Chrome / Edge）">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="3" width="20" height="14" rx="2"/>
+        <rect x="12" y="11" width="9" height="7" rx="1" fill="currentColor" stroke="none"/>
+      </svg>
+      置頂浮窗
+    </button>
+  </div>
+
+  <div id="pipNotice">此瀏覽器不支援 Picture-in-Picture，請改用 Chrome 或 Edge。</div>
+
+  <!-- 自訂間隔 -->
+  <div class="setting-box">
+    <div class="setting-title">間隔時間設定</div>
+    <div class="time-inputs">
+      <div class="time-field">
+        <input type="number" id="inMin" min="0" max="99" value="4" oninput="onInputChange()" />
+        <label>分</label>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-field">
+        <input type="number" id="inSec" min="0" max="59" value="58" oninput="onInputChange()" />
+        <label>秒</label>
+      </div>
+      <button class="apply-btn" id="btnApply" onclick="applyInterval()">套用</button>
+    </div>
+    <div class="presets">
+      <span class="setting-title" style="align-self:center; margin-right:2px;">快速：</span>
+      <button class="preset-btn" onclick="setPreset(1,0)">1分</button>
+      <button class="preset-btn" onclick="setPreset(2,0)">2分</button>
+      <button class="preset-btn selected" onclick="setPreset(4,58)">4分58秒</button>
+      <button class="preset-btn" onclick="setPreset(5,0)">5分</button>
+      <button class="preset-btn" onclick="setPreset(10,0)">10分</button>
+    </div>
+  </div>
+
+  <!-- 倒數 -->
+  <div class="countdown" id="cd">04:58</div>
+
+  <div style="width:100%">
+    <div class="progress-wrap"><div class="progress-fill" id="prog"></div></div>
+    <div class="sub-label">距離下次提醒</div>
+  </div>
+
+  <!-- 控制 -->
+  <div class="controls">
+    <button class="ctrl" id="btnStart" onclick="toggle()">▶ 開始</button>
+    <button class="ctrl" id="btnReset" onclick="resetTimer()">↺ 重設</button>
+  </div>
+
+  <!-- 統計 -->
+  <div class="stats">
+    <div>
+      <div class="stat-num" id="ringCount">0</div>
+      <div class="stat-label">已提醒次數</div>
+    </div>
+    <div>
+      <div class="stat-num" id="elapsed">00:00</div>
+      <div class="stat-label">已運行時間</div>
+    </div>
+  </div>
+
+  <!-- 狀態 -->
+  <div class="status-row">
+    <span class="dot" id="dot"></span>
+    <span id="statusTxt">尚未啟動</span>
+  </div>
+</div>
+
+<script>
+  /* ════════════════════════════════
+     Timer state
+  ════════════════════════════════ */
+  let TOTAL     = 298;
+  let remaining = TOTAL;
+  let rings     = 0;
+  let totalSec  = 0;
+  let running   = false;
+  let timer     = null;
+  let audioCtx  = null;
+
+  /* ── audio ── */
+  function getAudioCtx() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    return audioCtx;
+  }
+
+  function playBeep() {
+    const ctx    = getAudioCtx();
+    const master = ctx.createGain();
+    master.gain.value = 1.0;
+    master.connect(ctx.destination);
+
+    const notes    = [880, 1100, 880, 1100];
+    const duration = 0.22;
+    const gap      = 0.28;
+
+    notes.forEach((freq, i) => {
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(master);
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+
+      const t = ctx.currentTime + i * gap;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(1.0, t + 0.01);
+      gain.gain.setValueAtTime(1.0, t + duration - 0.04);
+      gain.gain.linearRampToValueAtTime(0, t + duration);
+
+      osc.start(t);
+      osc.stop(t + duration + 0.01);
+    });
+  }
+
+  /* ── format ── */
+  function fmt(s) {
+    const m = Math.floor(s / 60), sec = s % 60;
+    return String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+  }
+
+  /* ── UI update ── */
+  function updateUI() {
+    document.getElementById('cd').textContent        = fmt(remaining);
+    document.getElementById('prog').style.width      = ((remaining / TOTAL) * 100) + '%';
+    document.getElementById('ringCount').textContent = rings;
+    document.getElementById('elapsed').textContent   = fmt(totalSec);
+    drawPipCanvas();
+  }
+
+  /* ── tick ── */
+  function tick() {
+    totalSec++;
+    remaining--;
+    if (remaining <= 0) {
+      rings++;
+      playBeep();
+      const cd = document.getElementById('cd');
+      cd.classList.remove('flash'); void cd.offsetWidth; cd.classList.add('flash');
+      remaining = TOTAL;
+    }
+    updateUI();
+  }
+
+  /* ── start/pause ── */
+  function toggle() {
+    if (running) {
+      clearInterval(timer); running = false;
+      document.getElementById('btnStart').textContent = '▶ 繼續';
+      document.getElementById('btnStart').classList.remove('active');
+      document.getElementById('dot').classList.remove('on');
+      document.getElementById('statusTxt').textContent = '已暫停';
+    } else {
+      running = true; timer = setInterval(tick, 1000);
+      document.getElementById('btnStart').textContent = '⏸ 暫停';
+      document.getElementById('btnStart').classList.add('active');
+      document.getElementById('dot').classList.add('on');
+      document.getElementById('statusTxt').textContent = '運行中…';
+    }
+    drawPipCanvas();
+  }
+
+  /* ── reset ── */
+  function resetTimer() {
+    clearInterval(timer); running = false;
+    remaining = TOTAL; rings = 0; totalSec = 0;
+    document.getElementById('btnStart').textContent = '▶ 開始';
+    document.getElementById('btnStart').classList.remove('active');
+    document.getElementById('dot').classList.remove('on');
+    document.getElementById('statusTxt').textContent = '尚未啟動';
+    updateUI();
+  }
+
+  /* ── interval setting ── */
+  function getInputSeconds() {
+    return (parseInt(document.getElementById('inMin').value) || 0) * 60
+         + (parseInt(document.getElementById('inSec').value) || 0);
+  }
+
+  function onInputChange() {
+    const secEl = document.getElementById('inSec');
+    let v = parseInt(secEl.value);
+    if (!isNaN(v) && v > 59) secEl.value = 59;
+    if (!isNaN(v) && v < 0)  secEl.value = 0;
+    document.getElementById('btnApply').disabled = getInputSeconds() < 1;
+    clearPresetSelection();
+  }
+
+  function applyInterval() {
+    const total = getInputSeconds();
+    if (total < 1) return;
+    const wasRunning = running;
+    if (running) { clearInterval(timer); running = false; }
+    TOTAL = total; remaining = TOTAL; rings = 0; totalSec = 0;
+    document.getElementById('btnStart').textContent = '▶ 開始';
+    document.getElementById('btnStart').classList.remove('active');
+    document.getElementById('dot').classList.remove('on');
+    document.getElementById('statusTxt').textContent = '已套用新間隔';
+    updateUI();
+    if (wasRunning) {
+      running = true; timer = setInterval(tick, 1000);
+      document.getElementById('btnStart').textContent = '⏸ 暫停';
+      document.getElementById('btnStart').classList.add('active');
+      document.getElementById('dot').classList.add('on');
+      document.getElementById('statusTxt').textContent = '運行中…';
+    }
+  }
+
+  function setPreset(min, sec) {
+    document.getElementById('inMin').value = min;
+    document.getElementById('inSec').value = String(sec).padStart(2,'0');
+    document.getElementById('btnApply').disabled = false;
+    updatePresetHighlight(min, sec);
+    applyInterval();
+  }
+
+  function clearPresetSelection() {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('selected'));
+  }
+
+  function updatePresetHighlight(min, sec) {
+    clearPresetSelection();
+    document.querySelectorAll('.preset-btn').forEach(b => {
+      if (b.onclick && b.onclick.toString().includes(`setPreset(${min},${sec})`))
+        b.classList.add('selected');
+    });
+  }
+
+  /* ════════════════════════════════
+     Picture-in-Picture
+     原理：將計時畫面持續畫到 <canvas>，
+     再把 canvas 的 captureStream() 餵給
+     <video>，最後呼叫 video.requestPictureInPicture()
+  ════════════════════════════════ */
+  const pipCanvas  = document.getElementById('pipCanvas');
+  const pipCtx     = pipCanvas.getContext('2d');
+  let   pipVideo   = null;
+  let   pipActive  = false;
+
+  function drawPipCanvas() {
+    const W = pipCanvas.width, H = pipCanvas.height;
+    const pct = remaining / TOTAL;
+
+    /* 背景 */
+    pipCtx.fillStyle = '#1a1a1a';
+    pipCtx.fillRect(0, 0, W, H);
+
+    /* 標題 */
+    pipCtx.fillStyle = '#888';
+    pipCtx.font = '500 14px system-ui, sans-serif';
+    pipCtx.textAlign = 'center';
+    pipCtx.fillText('⏰ 間隔鬧鐘', W / 2, 28);
+
+    /* 狀態點 */
+    pipCtx.beginPath();
+    pipCtx.arc(W / 2 - 52, 50, 5, 0, Math.PI * 2);
+    pipCtx.fillStyle = running ? '#1D9E75' : '#555';
+    pipCtx.fill();
+
+    /* 狀態文字 */
+    pipCtx.fillStyle = '#aaa';
+    pipCtx.font = '13px system-ui, sans-serif';
+    pipCtx.textAlign = 'left';
+    pipCtx.fillText(running ? '運行中' : '已暫停', W / 2 - 40, 54);
+
+    /* 大倒數 */
+    pipCtx.fillStyle = '#ffffff';
+    pipCtx.font = '500 72px ui-monospace, monospace';
+    pipCtx.textAlign = 'center';
+    pipCtx.fillText(fmt(remaining), W / 2, 138);
+
+    /* 副標 */
+    pipCtx.fillStyle = '#666';
+    pipCtx.font = '12px system-ui, sans-serif';
+    pipCtx.fillText('距離下次提醒', W / 2, 160);
+
+    /* 進度條底 */
+    const BAR_X = 30, BAR_Y = 174, BAR_W = W - 60, BAR_H = 6, R = 3;
+    pipCtx.fillStyle = '#333';
+    roundRect(pipCtx, BAR_X, BAR_Y, BAR_W, BAR_H, R);
+    pipCtx.fill();
+
+    /* 進度條填充 */
+    pipCtx.fillStyle = '#1D9E75';
+    roundRect(pipCtx, BAR_X, BAR_Y, Math.max(R * 2, BAR_W * pct), BAR_H, R);
+    pipCtx.fill();
+
+    /* 統計 */
+    pipCtx.font = '500 20px ui-monospace, monospace';
+    pipCtx.textAlign = 'center';
+    pipCtx.fillStyle = '#fff';
+    pipCtx.fillText(rings, W / 2 - 70, 214);
+    pipCtx.fillText(fmt(totalSec), W / 2 + 70, 214);
+
+    pipCtx.font = '11px system-ui, sans-serif';
+    pipCtx.fillStyle = '#666';
+    pipCtx.fillText('已提醒次數', W / 2 - 70, 230);
+    pipCtx.fillText('已運行時間', W / 2 + 70, 230);
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  async function togglePip() {
+    /* 檢查瀏覽器支援 */
+    if (!('pictureInPictureEnabled' in document) || !document.pictureInPictureEnabled) {
+      document.getElementById('pipNotice').style.display = 'block';
+      return;
+    }
+
+    /* 關閉 PiP */
+    if (pipActive) {
+      await document.exitPictureInPicture().catch(() => {});
+      return;
+    }
+
+    /* 初始化 video（只做一次） */
+    if (!pipVideo) {
+      pipVideo = document.createElement('video');
+      pipVideo.muted    = true;
+      pipVideo.autoplay = true;
+      pipVideo.srcObject = pipCanvas.captureStream(2); /* 2 fps 省資源 */
+
+      pipVideo.addEventListener('enterpictureinpicture', () => {
+        pipActive = true;
+        document.getElementById('btnPip').classList.add('pip-active');
+        document.getElementById('btnPip').childNodes.forEach(n => {
+          if (n.nodeType === 3) n.textContent = n.textContent.replace('置頂浮窗','關閉浮窗');
+        });
+      });
+
+      pipVideo.addEventListener('leavepictureinpicture', () => {
+        pipActive = false;
+        document.getElementById('btnPip').classList.remove('pip-active');
+        document.getElementById('btnPip').childNodes.forEach(n => {
+          if (n.nodeType === 3) n.textContent = n.textContent.replace('關閉浮窗','置頂浮窗');
+        });
+      });
+
+      /* 等 metadata 就緒再播放 */
+      await new Promise((resolve, reject) => {
+        pipVideo.addEventListener('loadedmetadata', resolve, { once: true });
+        pipVideo.addEventListener('error', reject, { once: true });
+        pipVideo.load();
+      });
+      await pipVideo.play();
+    }
+
+    drawPipCanvas();
+
+    try {
+      await pipVideo.requestPictureInPicture();
+    } catch(e) {
+      document.getElementById('pipNotice').style.display = 'block';
+      document.getElementById('pipNotice').textContent = '開啟失敗：' + e.message;
+    }
+  }
+
+  /* 初始畫一次 canvas */
+  drawPipCanvas();
+</script>
+</body>
+</html>
